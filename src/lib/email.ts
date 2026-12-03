@@ -1,25 +1,58 @@
 /**
- * Emails to barbers (new bookings). Sends through the shop's Gmail with
- * nodemailer over SMTP, so there's no paid service.
+ * Emails to barbers (new bookings).
  *
- * Needs two env vars (Railway → Variables):
- *   EMAIL_USER          the Gmail address that sends, e.g. jsfinestbarbershopmesquite@gmail.com
- *   EMAIL_APP_PASSWORD  a Google "App password" for that account (16 letters,
- *                       Google Account → Security → 2-Step Verification → App passwords)
- * Optional:
- *   EMAIL_FROM_NAME     display name, default "J's Finest Barbershop"
- * Without them nothing is sent and the booking still goes through.
+ * Railway's Hobby plan blocks outbound SMTP (ports 465/587), so the main path is
+ * Brevo's HTTPS email API (free tier: 300 emails/day):
+ *   BREVO_API_KEY     Brevo → SMTP & API → API keys
+ *   EMAIL_USER        the sender address (must be a verified sender in Brevo)
+ *   EMAIL_FROM_NAME   display name, default "J's Finest Barbershop"
+ * Fallback when BREVO_API_KEY isn't set: Gmail SMTP with EMAIL_USER +
+ * EMAIL_APP_PASSWORD (works only where SMTP isn't blocked, e.g. Railway Pro).
+ * Without either, nothing is sent and the booking still goes through.
  */
 import nodemailer from "nodemailer";
 
 let transporter: nodemailer.Transporter | null = null;
 
-export function emailConfigured(): boolean {
+function brevoConfigured(): boolean {
+  return Boolean(process.env.BREVO_API_KEY && process.env.EMAIL_USER);
+}
+
+function smtpConfigured(): boolean {
   return Boolean(process.env.EMAIL_USER && process.env.EMAIL_APP_PASSWORD);
 }
 
+export function emailConfigured(): boolean {
+  return brevoConfigured() || smtpConfigured();
+}
+
+/** Brevo transactional email over HTTPS. */
+async function sendViaBrevo(to: string, subject: string, text: string, html: string): Promise<boolean> {
+  const res = await fetch("https://api.brevo.com/v3/smtp/email", {
+    method: "POST",
+    headers: {
+      "api-key": process.env.BREVO_API_KEY as string,
+      "Content-Type": "application/json",
+      Accept: "application/json",
+    },
+    body: JSON.stringify({
+      sender: { name: process.env.EMAIL_FROM_NAME || "J's Finest Barbershop", email: process.env.EMAIL_USER },
+      to: [{ email: to }],
+      subject,
+      textContent: text,
+      htmlContent: html,
+    }),
+    signal: AbortSignal.timeout(10000),
+  });
+  if (!res.ok) {
+    console.error(`[email] Brevo ${res.status} sending to ${to}:`, await res.text());
+    return false;
+  }
+  return true;
+}
+
 function getTransporter(): nodemailer.Transporter | null {
-  if (!emailConfigured()) return null;
+  if (!smtpConfigured()) return null;
   if (!transporter) {
     transporter = nodemailer.createTransport({
       host: "smtp.gmail.com",
@@ -40,6 +73,14 @@ function getTransporter(): nodemailer.Transporter | null {
 
 /** Sends one email. Never throws: a failed email must not break a booking. */
 export async function sendEmail(to: string, subject: string, text: string, html: string): Promise<boolean> {
+  if (brevoConfigured()) {
+    try {
+      return await sendViaBrevo(to, subject, text, html);
+    } catch (err) {
+      console.error(`[email] Brevo failed sending to ${to}:`, err);
+      return false;
+    }
+  }
   const t = getTransporter();
   if (!t) {
     console.log(`[email] not configured, skipped email to ${to}: ${subject}`);
