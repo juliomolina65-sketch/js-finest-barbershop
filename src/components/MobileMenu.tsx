@@ -16,6 +16,7 @@ type Props = {
     careers: string;
     barberSchool: string;
     comingSoon: string;
+    rewards: string;
   };
 };
 
@@ -37,6 +38,7 @@ export default function MobileMenu({
     { key: "work", href: "/#work", label: labels.work },
     { key: "barbers", href: "/barbers", label: labels.barbers },
     { key: "visit", href: "/#visit", label: labels.visit },
+    { key: "rewards", href: "/rewards", label: labels.rewards },
   ];
 
   // Sections that aren't live yet — listed so visitors know they're coming,

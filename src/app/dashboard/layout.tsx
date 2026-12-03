@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { getCurrentBarber } from "@/lib/auth";
 import { logoutBarber } from "../(auth)/actions";
 import { getDict } from "@/lib/i18n";
+import { getRewardsDict } from "@/lib/i18n-rewards";
 import { toE164 } from "@/lib/sms";
 import PushCard from "./PushCard";
 import { confirmAlertEmail } from "./push-actions";
@@ -17,6 +18,7 @@ export default async function DashboardLayout({
   const barber = await getCurrentBarber();
   if (!barber) redirect("/login");
   const t = (await getDict()).dashboard;
+  const rewardsLabel = (await getRewardsDict()).dashNavLabel;
 
   return (
     <main className="relative min-h-screen flex flex-col">
@@ -48,6 +50,12 @@ export default async function DashboardLayout({
               className="inline-flex items-center font-sans text-xs tracking-[0.25em] text-white/70 hover:text-gold-200 transition"
             >
               {t.nav.history}
+            </Link>
+            <Link
+              href="/dashboard/rewards"
+              className="inline-flex items-center font-sans text-xs tracking-[0.25em] text-gold-200 hover:text-gold-100 transition"
+            >
+              {rewardsLabel}
             </Link>
             <Link
               href="/dashboard/profile"

@@ -1,7 +1,10 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { cookies } from "next/headers";
 import { prisma } from "@/lib/db";
-import { getDict } from "@/lib/i18n";
+import { getDict, getLocale } from "@/lib/i18n";
+import { getRewardsDict } from "@/lib/i18n-rewards";
+import { cardUrl, emailCardLink, getOrCreateCardForCustomer } from "@/lib/rewards";
 
 export const dynamic = "force-dynamic";
 
@@ -23,6 +26,8 @@ export default async function ConfirmedPage({
   if (!appt) notFound();
 
   const t = (await getDict()).confirmed;
+  const rewards = await bookingRewardsCard(appt.customer, appt.createdAt);
+  const rt = (await getRewardsDict()).confirmed;
 
   const when = appt.startAt;
   const dayStr = when.toLocaleDateString([], {
@@ -117,6 +122,25 @@ export default async function ConfirmedPage({
             {t.reservationId} {appt.id}
           </p>
 
+          {rewards && (
+            <div className="mt-8 border border-gold-400/60 bg-gradient-to-br from-green-900/80 to-black/80 rounded-sm p-6 text-left">
+              <p className="font-display text-xl text-gold-gradient">🎟️ {rt.heading}</p>
+              {rewards.url ? (
+                <>
+                  <p className="font-sans text-sm text-white/75 mt-2">{rt.body}</p>
+                  <a
+                    href={rewards.url}
+                    className="mt-4 inline-flex items-center justify-center w-full px-6 py-3 text-xs tracking-[0.3em] font-semibold bg-gradient-to-b from-gold-100 to-gold-600 text-black rounded-sm hover:brightness-110 transition"
+                  >
+                    {rt.open}
+                  </a>
+                </>
+              ) : (
+                <p className="font-sans text-sm text-white/75 mt-2">{rt.existing}</p>
+              )}
+            </div>
+          )}
+
           <div className="mt-10 flex flex-col sm:flex-row gap-3 justify-center">
             <Link
               href="/book"
@@ -155,4 +179,31 @@ function Row({ label, value }: { label: string; value: string }) {
       <p className="font-sans text-base text-white">{value}</p>
     </div>
   );
+}
+
+/**
+ * The customer's rewards card for this booking. A card made by this booking
+ * (or one never used yet that was made around the same time) is linked here;
+ * an older existing card is never shown on screen — its link goes by email.
+ * Honors an invite code remembered from /book?ref= or /rewards?ref=.
+ */
+async function bookingRewardsCard(
+  customer: { id: string; email: string; name: string; phone: string | null; createdAt: Date },
+  bookedAt: Date
+): Promise<{ url: string | null } | null> {
+  try {
+    const ref = (await cookies()).get("jsf_ref")?.value ?? null;
+    const { card } = await getOrCreateCardForCustomer(customer, ref);
+    const madeForThisBooking = card.lifetimeVisits === 0 && card.createdAt.getTime() >= bookedAt.getTime() - 60_000;
+    const locale = await getLocale();
+    if (madeForThisBooking) {
+      await emailCardLink(card, locale, { minGapMs: 24 * 60 * 60 * 1000 });
+      return { url: await cardUrl(card.token) };
+    }
+    await emailCardLink(card, locale, { minGapMs: 24 * 60 * 60 * 1000 });
+    return { url: null };
+  } catch (err) {
+    console.error("[rewards] booking card failed:", (err as Error)?.message ?? err);
+    return null;
+  }
 }

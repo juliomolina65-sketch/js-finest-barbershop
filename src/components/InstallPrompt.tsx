@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { usePathname } from "next/navigation";
 
 type BeforeInstallPromptEvent = Event & {
   prompt: () => Promise<void>;
@@ -33,6 +34,8 @@ export default function InstallPrompt({ labels }: { labels: InstallPromptLabels 
     useState<BeforeInstallPromptEvent | null>(null);
   const [iosInstructionsOpen, setIosInstructionsOpen] = useState(false);
   const [isIOS, setIsIOS] = useState(false);
+  // Rewards cards show their own "add to home screen" tip (it installs the card itself).
+  const onCardPage = usePathname()?.startsWith("/card/") ?? false;
 
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -98,7 +101,7 @@ export default function InstallPrompt({ labels }: { labels: InstallPromptLabels 
     setIosInstructionsOpen(true);
   };
 
-  if (!visible) return null;
+  if (!visible || onCardPage) return null;
 
   return (
     <>

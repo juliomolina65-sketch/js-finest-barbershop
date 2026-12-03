@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { getDict, getLocale } from "@/lib/i18n";
+import { getRewardsDict } from "@/lib/i18n-rewards";
 import LanguageToggle from "./LanguageToggle";
 import MobileMenu from "./MobileMenu";
 import SocialLinks from "./SocialLinks";
@@ -18,6 +19,7 @@ export default async function SiteHeader({ current = null }: Props) {
   const locale = await getLocale();
   const t = (await getDict()).nav;
   const lt = (await getDict()).langToggle;
+  const rewardsLabel = (await getRewardsDict()).navLabel;
 
   const cls = (key: Current) =>
     current === key
@@ -48,6 +50,9 @@ export default async function SiteHeader({ current = null }: Props) {
           </Link>
           <Link href="/#visit" className={cls("visit")}>
             {t.visit}
+          </Link>
+          <Link href="/rewards" className="text-gold-200 hover:text-gold-100 transition">
+            {rewardsLabel}
           </Link>
           {/* Not launched yet — rendered as disabled buttons rather than links
               so they announce themselves as unavailable instead of 404ing. */}
@@ -101,6 +106,7 @@ export default async function SiteHeader({ current = null }: Props) {
               careers: t.careers,
               barberSchool: t.barberSchool,
               comingSoon: t.comingSoon,
+              rewards: rewardsLabel,
             }}
           />
         </div>

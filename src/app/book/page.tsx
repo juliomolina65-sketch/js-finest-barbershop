@@ -4,6 +4,7 @@ import BookingFlow from "./BookingFlow";
 import SiteHeader from "@/components/SiteHeader";
 import SocialLinks from "@/components/SocialLinks";
 import { getDict } from "@/lib/i18n";
+import RefCookie from "@/components/rewards/RefCookie";
 import { getBarberPhoto, getBarberPortfolio } from "@/lib/barber-assets";
 
 export const metadata = {
@@ -19,9 +20,9 @@ export const dynamic = "force-dynamic";
 export default async function BookPage({
   searchParams,
 }: {
-  searchParams: Promise<{ barber?: string }>;
+  searchParams: Promise<{ barber?: string; ref?: string }>;
 }) {
-  const { barber: barberParam } = await searchParams;
+  const { barber: barberParam, ref } = await searchParams;
 
   const [services, barbers] = await Promise.all([
     prisma.service.findMany({
@@ -53,6 +54,7 @@ export default async function BookPage({
   return (
     <main className="relative">
       <SiteHeader />
+      <RefCookie code={ref ?? null} />
 
       <section className="hero-glow relative overflow-hidden border-b border-gold-700/20">
         <div className="max-w-4xl mx-auto px-6 py-14 md:py-20 text-center">

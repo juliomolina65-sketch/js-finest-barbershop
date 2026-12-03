@@ -6,6 +6,7 @@ import SiteHeader from "@/components/SiteHeader";
 import WorkGallery from "@/components/WorkGallery";
 import SocialLinks from "@/components/SocialLinks";
 import { getDict, type Dict } from "@/lib/i18n";
+import { getRewardsDict } from "@/lib/i18n-rewards";
 
 // Live DB read so approved barbers appear without a redeploy.
 export const dynamic = "force-dynamic";
@@ -26,6 +27,7 @@ const SERVICE_MENU: { slug: keyof Dict["landing"]["serviceCatalog"]; price: stri
 export default async function Home() {
   const dict = await getDict();
   const t = dict.landing;
+  const promo = (await getRewardsDict()).promo;
 
   // Show only 3 barbers on the landing — rest live behind "SEE ALL BARBERS".
   const barberRows = await prisma.barber.findMany({
@@ -160,6 +162,21 @@ export default async function Home() {
               );
             })}
           </div>
+
+          {/* Rewards card promo */}
+          <Link
+            href="/rewards"
+            className="group mt-10 flex flex-col sm:flex-row items-center justify-between gap-4 border border-gold-400/50 bg-gradient-to-r from-green-900/80 via-black/70 to-green-900/80 rounded-sm px-6 py-5 hover:border-gold-200 transition"
+          >
+            <div className="text-center sm:text-left">
+              <p className="font-sans text-[10px] tracking-[0.4em] text-green-300 mb-1">{promo.eyebrow}</p>
+              <p className="font-display text-xl md:text-2xl text-gold-gradient">{promo.heading}</p>
+              <p className="font-sans text-sm text-white/70 mt-1">{promo.body}</p>
+            </div>
+            <span className="shrink-0 inline-flex items-center px-5 py-3 text-xs tracking-[0.25em] font-semibold bg-gradient-to-b from-gold-100 to-gold-600 text-black rounded-sm group-hover:brightness-110 transition">
+              {promo.cta}
+            </span>
+          </Link>
         </div>
       </section>
 

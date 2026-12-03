@@ -61,6 +61,7 @@ model Barber {
   claimedAppointments   Appointment[] @relation("ClaimedBarber")
   pushSubscriptions     PushSubscription[]
   passwordResetTokens   PasswordResetToken[]
+  rewardCheckIns        CheckIn[]
 }
 
 /// "Forgot password?" links. Only the SHA-256 hash of the emailed token is
@@ -107,6 +108,7 @@ model Customer {
   phone        String?
   createdAt    DateTime      @default(now())
   appointments Appointment[]
+  rewardCard   RewardCard?
 }
 
 /// Appointment status values (kept as string for SQLite compatibility):
@@ -141,4 +143,69 @@ model Appointment {
   @@index([startAt])
   @@index([status])
   @@index([claimedById])
+}
+
+/// Customer loyalty card. 10 slots: the 5th visit is 50% off a regular haircut,
+/// the 10th is free, then the card starts over (lifetime totals are kept).
+/// The card is opened through a private link /card/<token> — no password.
+model RewardCard {
+  id               String       @id @default(cuid())
+  customer         Customer     @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  customerId       String       @unique
+  /// Unguessable link secret (random 24+ bytes, base64url). Never log it.
+  token            String       @unique
+  /// Filled slots on the current card (0-9; slot 10 resets the card to 0).
+  stamps           Int          @default(0)
+  /// Approved visits, all time.
+  lifetimeVisits   Int          @default(0)
+  /// Bonus stamps from referrals, all time.
+  lifetimeBonus    Int          @default(0)
+  /// Rewards earned by referral bonus stamps (no visit), used at the next check-in.
+  halfOffBanked    Int          @default(0)
+  freeBanked       Int          @default(0)
+  /// Short personal invite code for /rewards?ref=CODE.
+  referralCode     String       @unique
+  /// Last 10 digits of the phone, to find a card by phone.
+  phoneKey         String?
+  referredBy       RewardCard?  @relation("Referrals", fields: [referredById], references: [id], onDelete: SetNull)
+  referredById     String?
+  referrals        RewardCard[] @relation("Referrals")
+  /// True once the referrer got +2 stamps for this card's first approved visit.
+  referralCredited Boolean      @default(false)
+  /// Throttles "email me my card link".
+  linkEmailedAt    DateTime?
+  createdAt        DateTime     @default(now())
+  checkIns         CheckIn[]
+
+  @@index([phoneKey])
+  @@index([referredById])
+}
+
+/// One stamp request. Customers create PENDING check-ins from their card; only
+/// a barber's approval adds the stamp. Barbers can also check someone in
+/// directly (approved right away). source REFERRAL = the +2 referral bonus.
+model CheckIn {
+  id          String     @id @default(cuid())
+  card        RewardCard @relation(fields: [cardId], references: [id], onDelete: Cascade)
+  cardId      String
+  barber      Barber?    @relation(fields: [barberId], references: [id], onDelete: SetNull)
+  barberId    String?
+  /// PENDING | APPROVED | REJECTED | CANCELLED
+  status      String     @default("PENDING")
+  stampsAdded Int        @default(0)
+  /// Reward used on this visit: NONE | HALF_OFF | FREE
+  reward      String     @default("NONE")
+  /// CUSTOMER | BARBER | SCAN | REFERRAL
+  source      String     @default("CUSTOMER")
+  /// Shop-local day (America/Chicago) of an approved visit, YYYY-MM-DD: max one per day.
+  dayKey      String?
+  /// For REFERRAL rows: the friend's first name.
+  note        String?
+  createdAt   DateTime   @default(now())
+  decidedAt   DateTime?
+
+  @@unique([cardId, dayKey])
+  @@index([cardId, status])
+  @@index([status, barberId])
+  @@index([decidedAt])
 }
