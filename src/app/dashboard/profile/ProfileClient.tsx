@@ -488,6 +488,17 @@ function ScheduleSection({ initial }: { initial: ScheduleDay[] }) {
           Set your open and close times for each day. Customers can only book
           you during these windows.
         </p>
+        <p className="font-sans text-xs text-white/50 mt-2">
+          Off just one day (like this Friday)? Don&apos;t close the whole
+          weekday here —{" "}
+          <Link
+            href="/dashboard/calendar"
+            className="text-gold-200 hover:text-gold-100 underline underline-offset-4"
+          >
+            take that date off on your Calendar
+          </Link>
+          .
+        </p>
       </div>
 
       <ul className="space-y-2">

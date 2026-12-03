@@ -44,8 +44,13 @@ export default async function BookPage({
 
   // Pre-compute the next 30 days that have *any* potential availability
   // (a barber working). Slot-level filtering happens client-side via server action.
+  // When a specific barber was deep-linked, only their working days count, so
+  // their days off show as unavailable.
+  const initialBarberId = initialBarberSlug
+    ? barbers.find((b) => b.slug === initialBarberSlug)?.id ?? null
+    : null;
   const candidateDates = services.length
-    ? await getAvailableDates(services[0].id, 30)
+    ? await getAvailableDates(services[0].id, 30, initialBarberId)
     : [];
 
   const dict = await getDict();

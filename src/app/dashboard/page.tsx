@@ -3,6 +3,8 @@ import { prisma } from "@/lib/db";
 import { redirect } from "next/navigation";
 import type { ScheduleDay } from "@/lib/booking";
 import { formatLocalDate } from "@/lib/booking";
+import { fitsInWindows, workingWindows } from "@/lib/booking-shared";
+import { getTimeOffMap, timeOffKey } from "@/lib/time-off";
 import { getDict } from "@/lib/i18n";
 import DashboardClient from "./DashboardClient";
 
@@ -79,6 +81,7 @@ export default async function DashboardPage() {
   });
 
   // Filter pendingAnyone to ones within this barber's working hours
+  // (weekly hours minus any days off this week)
   let weeklySchedule: ScheduleDay[] = [];
   try {
     const parsed = JSON.parse(barber.weeklySchedule);
@@ -86,17 +89,16 @@ export default async function DashboardPage() {
   } catch {
     /* empty */
   }
+  const lastDay = new Date(weekEnd);
+  lastDay.setDate(weekEnd.getDate() - 1);
+  const timeOff = await getTimeOffMap(formatLocalDate(dayStart), formatLocalDate(lastDay), [barber.id]);
   const within = (a: typeof pendingAnyone[number]) => {
     const dow = a.startAt.getDay();
     const day = weeklySchedule.find((s) => s.dayOfWeek === dow);
-    if (!day || !day.open || !day.close) return false;
-    const [oh, om] = day.open.split(":").map(Number);
-    const [ch, cm] = day.close.split(":").map(Number);
-    const openMin = oh * 60 + om;
-    const closeMin = ch * 60 + cm;
+    const windows = workingWindows(day, timeOff.get(timeOffKey(barber.id, formatLocalDate(a.startAt))));
     const startMin = a.startAt.getHours() * 60 + a.startAt.getMinutes();
     const endMin = a.endAt.getHours() * 60 + a.endAt.getMinutes();
-    return startMin >= openMin && endMin <= closeMin;
+    return fitsInWindows(windows, startMin, endMin);
   };
   const pendingAnyoneFiltered = pendingAnyone.filter(within);
 
@@ -114,6 +116,7 @@ export default async function DashboardPage() {
       : null;
 
   const dict = await getDict();
+  const todayOff = timeOff.get(timeOffKey(barber.id, formatLocalDate(today))) ?? null;
 
   return (
     <DashboardClient
@@ -125,6 +128,7 @@ export default async function DashboardPage() {
       }}
       todayDateStr={formatLocalDate(today)}
       todaySchedule={todaySchedule}
+      todayOff={todayOff}
       todays={serializeAppointments(todays)}
       upcoming={serializeAppointments(upcoming)}
       pendingForMe={serializeAppointments(pendingForMe)}

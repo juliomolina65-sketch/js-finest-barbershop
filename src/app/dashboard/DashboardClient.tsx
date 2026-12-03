@@ -8,6 +8,8 @@ import DaySlotGrid, {
   type DaySlotServiceLite,
 } from "./DaySlotGrid";
 import type { Dict } from "@/lib/i18n";
+import type { TimeOffLite } from "@/lib/booking-shared";
+import { DayOffBanner } from "./TimeOff";
 
 type BarberLite = { id: string; name: string; role: string; isOwner: boolean };
 type ApptLite = DaySlotApptLite;
@@ -16,6 +18,8 @@ type Props = {
   barber: BarberLite;
   todayDateStr: string;
   todaySchedule: { open: string; close: string } | null;
+  /** Today's day off (all day or part), if any. */
+  todayOff: TimeOffLite | null;
   todays: ApptLite[];
   upcoming: ApptLite[];
   pendingForMe: ApptLite[];
@@ -45,6 +49,7 @@ export default function DashboardClient({
   barber,
   todayDateStr,
   todaySchedule,
+  todayOff,
   todays,
   upcoming,
   pendingForMe,
@@ -111,14 +116,23 @@ export default function DashboardClient({
               </Link>
             </div>
 
-            <DaySlotGrid
+            <DayOffBanner
               dateStr={todayDateStr}
               isToday={true}
-              schedule={todaySchedule}
-              appointments={todays}
-              services={services}
-              t={ts}
+              timeOff={todayOff}
+              canTakeOff={false}
+              t={t.timeOff}
             />
+            {todayOff?.allDay && todays.length === 0 ? null : (
+              <DaySlotGrid
+                dateStr={todayDateStr}
+                isToday={true}
+                schedule={todaySchedule}
+                appointments={todays}
+                services={services}
+                t={ts}
+              />
+            )}
           </section>
 
           {/* Upcoming */}

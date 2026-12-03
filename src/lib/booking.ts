@@ -3,8 +3,23 @@ import { sendSms, toE164 } from "./sms";
 import { sendEmail, bookingEmailHtml } from "./email";
 import { sendPushToBarbers } from "./push";
 
-import { formatLocalDate, type ScheduleDay, type Slot } from "./booking-shared";
+import {
+  formatLocalDate,
+  workingWindows,
+  type ScheduleDay,
+  type Slot,
+} from "./booking-shared";
+import { getTimeOffMap, timeOffKey } from "./time-off";
 export { formatLocalDate, type ScheduleDay, type Slot };
+
+function parseSchedule(json: string): ScheduleDay[] {
+  try {
+    const v = JSON.parse(json);
+    return Array.isArray(v) ? (v as ScheduleDay[]) : [];
+  } catch {
+    return [];
+  }
+}
 
 /**
  * Combine a YYYY-MM-DD date string with an "HH:MM" time string into a Date
@@ -64,18 +79,20 @@ export async function getAvailableSlots(
     },
   });
 
-  // Each barber's working window today (if any)
+  // Each barber's working window(s) today: weekly hours minus any day off.
+  // A part-day off can split one barber's day into two windows.
+  const timeOff = await getTimeOffMap(dateStr, dateStr);
   type WorkingBarber = { id: string; open: Date; close: Date };
   const working: WorkingBarber[] = [];
   for (const b of barbers) {
-    const schedule = JSON.parse(b.weeklySchedule) as ScheduleDay[];
-    const today = schedule.find((s) => s.dayOfWeek === dayOfWeek);
-    if (!today || !today.open || !today.close) continue;
-    working.push({
-      id: b.id,
-      open: combineDateTime(dateStr, today.open),
-      close: combineDateTime(dateStr, today.close),
-    });
+    const today = parseSchedule(b.weeklySchedule).find((s) => s.dayOfWeek === dayOfWeek);
+    for (const w of workingWindows(today, timeOff.get(timeOffKey(b.id, dateStr)))) {
+      working.push({
+        id: b.id,
+        open: combineDateTime(dateStr, w.open),
+        close: combineDateTime(dateStr, w.close),
+      });
+    }
   }
   if (working.length === 0) return [];
 
@@ -203,12 +220,7 @@ export async function getBarberOpenWindows(
   const barber = await prisma.barber.findUnique({ where: { id: barberId } });
   if (!barber) return [];
 
-  let schedule: ScheduleDay[] = [];
-  try {
-    schedule = JSON.parse(barber.weeklySchedule) as ScheduleDay[];
-  } catch {
-    return [];
-  }
+  const schedule = parseSchedule(barber.weeklySchedule);
 
   const today = new Date();
   today.setHours(0, 0, 0, 0);
@@ -236,6 +248,10 @@ export async function getBarberOpenWindows(
   const minStartAt = Date.now() + MIN_LEAD_MIN * 60 * 1000;
   const minWindowMs = MIN_WINDOW_MIN * 60 * 1000;
 
+  const lastDay = new Date(today);
+  lastDay.setDate(today.getDate() + daysAhead - 1);
+  const timeOff = await getTimeOffMap(formatLocalDate(today), formatLocalDate(lastDay), [barberId]);
+
   const out: BarberDayAvailability[] = [];
 
   for (let i = 0; i < daysAhead; i++) {
@@ -245,50 +261,51 @@ export async function getBarberOpenWindows(
     const dateStr = formatLocalDate(d);
 
     const day = schedule.find((s) => s.dayOfWeek === dow);
-    if (!day || !day.open || !day.close) {
+    // Weekly hours minus a day off (a part-day off can split the day in two).
+    const workWindows = workingWindows(day, timeOff.get(timeOffKey(barberId, dateStr)));
+    if (workWindows.length === 0) {
       out.push({ dateStr, dayOfWeek: dow, isClosed: true, windows: [] });
       continue;
     }
 
-    const dayOpen = combineDateTime(dateStr, day.open).getTime();
-    const dayClose = combineDateTime(dateStr, day.close).getTime();
-
-    // Effective start for today only — push past the lead-time floor.
-    const effectiveOpen = i === 0 ? Math.max(dayOpen, minStartAt) : dayOpen;
-    if (effectiveOpen >= dayClose) {
-      out.push({ dateStr, dayOfWeek: dow, isClosed: false, windows: [] });
-      continue;
-    }
-
-    // Busy intervals clipped to [effectiveOpen, dayClose], sorted by start.
-    const intervals = busy
-      .map((b) => ({
-        start: Math.max(b.startAt.getTime(), effectiveOpen),
-        end: Math.min(b.endAt.getTime(), dayClose),
-      }))
-      .filter((b) => b.end > b.start)
-      .sort((a, b) => a.start - b.start);
-
-    // Walk the day, emitting free gaps.
     const windows: OpenWindow[] = [];
-    let cursor = effectiveOpen;
-    for (const b of intervals) {
-      if (b.start > cursor) {
-        const gap = b.start - cursor;
-        if (gap >= minWindowMs) {
-          windows.push({
-            startAt: new Date(cursor).toISOString(),
-            endAt: new Date(b.start).toISOString(),
-          });
+    for (const ww of workWindows) {
+      const dayOpen = combineDateTime(dateStr, ww.open).getTime();
+      const dayClose = combineDateTime(dateStr, ww.close).getTime();
+
+      // Effective start for today only — push past the lead-time floor.
+      const effectiveOpen = i === 0 ? Math.max(dayOpen, minStartAt) : dayOpen;
+      if (effectiveOpen >= dayClose) continue;
+
+      // Busy intervals clipped to [effectiveOpen, dayClose], sorted by start.
+      const intervals = busy
+        .map((b) => ({
+          start: Math.max(b.startAt.getTime(), effectiveOpen),
+          end: Math.min(b.endAt.getTime(), dayClose),
+        }))
+        .filter((b) => b.end > b.start)
+        .sort((a, b) => a.start - b.start);
+
+      // Walk the window, emitting free gaps.
+      let cursor = effectiveOpen;
+      for (const b of intervals) {
+        if (b.start > cursor) {
+          const gap = b.start - cursor;
+          if (gap >= minWindowMs) {
+            windows.push({
+              startAt: new Date(cursor).toISOString(),
+              endAt: new Date(b.start).toISOString(),
+            });
+          }
         }
+        if (b.end > cursor) cursor = b.end;
       }
-      if (b.end > cursor) cursor = b.end;
-    }
-    if (dayClose > cursor && dayClose - cursor >= minWindowMs) {
-      windows.push({
-        startAt: new Date(cursor).toISOString(),
-        endAt: new Date(dayClose).toISOString(),
-      });
+      if (dayClose > cursor && dayClose - cursor >= minWindowMs) {
+        windows.push({
+          startAt: new Date(cursor).toISOString(),
+          endAt: new Date(dayClose).toISOString(),
+        });
+      }
     }
 
     out.push({ dateStr, dayOfWeek: dow, isClosed: false, windows });
@@ -303,7 +320,9 @@ export async function getBarberOpenWindows(
  */
 export async function getAvailableDates(
   serviceId: string,
-  daysAhead: number = 30
+  daysAhead: number = 30,
+  /** Only count this barber (e.g. /book?barber=<slug>), so their days off show as closed. */
+  onlyBarberId?: string | null
 ): Promise<string[]> {
   const out: string[] = [];
   const today = new Date();
@@ -316,25 +335,41 @@ export async function getAvailableDates(
   if (!service) return [];
 
   const barbers = await prisma.barber.findMany({
-    where: { isActive: true, takesAppointments: true },
+    where: {
+      isActive: true,
+      takesAppointments: true,
+      ...(onlyBarberId ? { id: onlyBarberId } : {}),
+    },
   });
   const allSchedules = barbers.map((b) => ({
     id: b.id,
-    days: JSON.parse(b.weeklySchedule) as ScheduleDay[],
+    days: parseSchedule(b.weeklySchedule),
   }));
 
-  // A day is *potentially* available if at least one barber is working.
-  // We don't subtract appointments here for speed — the time-slot screen
-  // does the precise check.
+  const lastDay = new Date(today);
+  lastDay.setDate(today.getDate() + daysAhead - 1);
+  const timeOff = await getTimeOffMap(
+    formatLocalDate(today),
+    formatLocalDate(lastDay),
+    barbers.map((b) => b.id)
+  );
+
+  // A day is *potentially* available if at least one barber is working
+  // (weekly hours, minus days off). We don't subtract appointments here for
+  // speed — the time-slot screen does the precise check.
   for (let i = 0; i < daysAhead; i++) {
     const d = new Date(today);
     d.setDate(today.getDate() + i);
     const dow = d.getDay();
-    const someoneWorking = allSchedules.some((s) => {
-      const today = s.days.find((x) => x.dayOfWeek === dow);
-      return today && today.open && today.close;
-    });
-    if (someoneWorking) out.push(formatLocalDate(d));
+    const dateStr = formatLocalDate(d);
+    const someoneWorking = allSchedules.some(
+      (s) =>
+        workingWindows(
+          s.days.find((x) => x.dayOfWeek === dow),
+          timeOff.get(timeOffKey(s.id, dateStr))
+        ).length > 0
+    );
+    if (someoneWorking) out.push(dateStr);
   }
   return out;
 }

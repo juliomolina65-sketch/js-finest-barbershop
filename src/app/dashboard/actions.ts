@@ -3,7 +3,9 @@
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/db";
 import { getCurrentBarber } from "@/lib/auth";
-import type { ScheduleDay } from "@/lib/booking";
+import { formatLocalDate, type ScheduleDay } from "@/lib/booking";
+import { fitsInWindows, workingWindows } from "@/lib/booking-shared";
+import { getTimeOffFor } from "@/lib/time-off";
 
 export type DashboardActionResult =
   | { ok: true }
@@ -51,22 +53,35 @@ export async function claimAppointment(
     };
   }
 
-  // Verify the slot falls within the barber's working hours
-  const sched = JSON.parse(barber.weeklySchedule) as ScheduleDay[];
+  // Verify the slot falls within the barber's working hours (weekly hours
+  // minus any day off they took)
+  let sched: ScheduleDay[] = [];
+  try {
+    const parsed = JSON.parse(barber.weeklySchedule);
+    if (Array.isArray(parsed)) sched = parsed;
+  } catch {
+    /* empty */
+  }
   const dow = appt.startAt.getDay();
   const today = sched.find((s) => s.dayOfWeek === dow);
   if (!today || !today.open || !today.close) {
     return { ok: false, error: "You're not scheduled to work that day." };
   }
-  // Compare HH:MM strings against the appointment's local time
+  const dayOff = await getTimeOffFor(barber.id, formatLocalDate(appt.startAt));
+  const windows = workingWindows(today, dayOff);
+  if (windows.length === 0) {
+    return { ok: false, error: "You took that day off." };
+  }
+  // Compare against the appointment's local time
   const startMin = appt.startAt.getHours() * 60 + appt.startAt.getMinutes();
   const endMin = appt.endAt.getHours() * 60 + appt.endAt.getMinutes();
-  const [oh, om] = today.open.split(":").map(Number);
-  const [ch, cm] = today.close.split(":").map(Number);
-  const openMin = oh * 60 + om;
-  const closeMin = ch * 60 + cm;
-  if (startMin < openMin || endMin > closeMin) {
-    return { ok: false, error: "That time is outside your working hours." };
+  if (!fitsInWindows(windows, startMin, endMin)) {
+    return {
+      ok: false,
+      error: dayOff
+        ? "You took that time off."
+        : "That time is outside your working hours.",
+    };
   }
 
   await prisma.appointment.update({

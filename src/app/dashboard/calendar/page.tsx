@@ -3,8 +3,11 @@ import Link from "next/link";
 import { prisma } from "@/lib/db";
 import { getCurrentBarber } from "@/lib/auth";
 import { formatLocalDate, type ScheduleDay } from "@/lib/booking";
-import { getDict } from "@/lib/i18n";
+import { workingWindows } from "@/lib/booking-shared";
+import { getTimeOffFor, getUpcomingTimeOff } from "@/lib/time-off";
+import { getDict, type Dict } from "@/lib/i18n";
 import CalendarClient from "./CalendarClient";
+import { DayOffBanner, TimeOffCard } from "../TimeOff";
 
 export const dynamic = "force-dynamic";
 
@@ -28,6 +31,7 @@ export default async function CalendarPage({
   if (!barber) redirect("/login");
 
   const { date: dateParam } = await searchParams;
+  const dict = await getDict();
 
   // Parse weekly schedule once (used in both views)
   let weeklySchedule: ScheduleDay[] = [];
@@ -40,7 +44,13 @@ export default async function CalendarPage({
 
   // ============ NO DATE → PICK A DAY ============
   if (!dateParam || !/^\d{4}-\d{2}-\d{2}$/.test(dateParam)) {
-    return <DayPickerView barber={barber} weeklySchedule={weeklySchedule} />;
+    return (
+      <DayPickerView
+        barber={barber}
+        weeklySchedule={weeklySchedule}
+        t={dict.dashboard.timeOff}
+      />
+    );
   }
 
   // ============ DATE GIVEN → SHOW DAY'S SLOT GRID ============
@@ -52,6 +62,7 @@ export default async function CalendarPage({
   const dow = refDate.getDay();
 
   const todaySched = weeklySchedule.find((s) => s.dayOfWeek === dow) ?? null;
+  const dayOff = await getTimeOffFor(barber.id, dateStr);
 
   const dayStart = new Date(y, m - 1, d, 0, 0, 0, 0);
   const dayEnd = new Date(y, m - 1, d, 23, 59, 59, 999);
@@ -72,6 +83,12 @@ export default async function CalendarPage({
   });
 
   const isToday = dateStr === todayStr;
+  const isPast = dateStr < todayStr;
+  const worksThisWeekday = Boolean(todaySched && todaySched.open && todaySched.close);
+  // All-day off with nothing booked: just the banner. Otherwise keep the grid
+  // so the barber can still see / manage what's on the books.
+  const hideGrid =
+    dayOff !== null && workingWindows(todaySched, dayOff).length === 0 && appointments.length === 0;
 
   return (
     <section className="flex-1 max-w-4xl w-full mx-auto px-6 py-8 md:py-12">
@@ -111,38 +128,56 @@ export default async function CalendarPage({
         </p>
       </div>
 
-      <CalendarClient
-        barberId={barber.id}
-        dateStr={dateStr}
-        isToday={isToday}
-        schedule={
-          todaySched && todaySched.open && todaySched.close
-            ? { open: todaySched.open, close: todaySched.close }
-            : null
-        }
-        appointments={appointments.map((a) => ({
-          id: a.id,
-          startAt: a.startAt.toISOString(),
-          endAt: a.endAt.toISOString(),
-          status: a.status,
-          notes: a.notes,
-          tipCents: a.tipCents,
-          customerName: a.customer.name,
-          customerPhone: a.customer.phone,
-          customerEmailIsWalkIn: a.customer.email.endsWith("@jsfinest.local"),
-          customerEmail: a.customer.email,
-          serviceName: a.service.name,
-          serviceDurationMin: a.service.durationMin,
-          servicePriceCents: a.service.priceCents,
-        }))}
-        services={services.map((s) => ({
-          id: s.id,
-          name: s.name,
-          durationMin: s.durationMin,
-          priceCents: s.priceCents,
-        }))}
-        t={(await getDict()).dashboard.slot}
-      />
+      {!isPast && (
+        <DayOffBanner
+          dateStr={dateStr}
+          isToday={isToday}
+          timeOff={dayOff}
+          canTakeOff={worksThisWeekday}
+          t={dict.dashboard.timeOff}
+        />
+      )}
+
+      {hideGrid ? (
+        <div className="bg-bg-card/40 border border-dashed border-gold-700/30 rounded-sm p-10 text-center">
+          <p className="font-sans text-sm text-white/50">
+            {dict.dashboard.timeOff.noAppointments}
+          </p>
+        </div>
+      ) : (
+        <CalendarClient
+          barberId={barber.id}
+          dateStr={dateStr}
+          isToday={isToday}
+          schedule={
+            todaySched && todaySched.open && todaySched.close
+              ? { open: todaySched.open, close: todaySched.close }
+              : null
+          }
+          appointments={appointments.map((a) => ({
+            id: a.id,
+            startAt: a.startAt.toISOString(),
+            endAt: a.endAt.toISOString(),
+            status: a.status,
+            notes: a.notes,
+            tipCents: a.tipCents,
+            customerName: a.customer.name,
+            customerPhone: a.customer.phone,
+            customerEmailIsWalkIn: a.customer.email.endsWith("@jsfinest.local"),
+            customerEmail: a.customer.email,
+            serviceName: a.service.name,
+            serviceDurationMin: a.service.durationMin,
+            servicePriceCents: a.service.priceCents,
+          }))}
+          services={services.map((s) => ({
+            id: s.id,
+            name: s.name,
+            durationMin: s.durationMin,
+            priceCents: s.priceCents,
+          }))}
+          t={dict.dashboard.slot}
+        />
+      )}
     </section>
   );
 }
@@ -155,9 +190,11 @@ export default async function CalendarPage({
 async function DayPickerView({
   barber,
   weeklySchedule,
+  t,
 }: {
   barber: { id: string; name: string };
   weeklySchedule: ScheduleDay[];
+  t: Dict["dashboard"]["timeOff"];
 }) {
   const DAYS_AHEAD = 14;
   const today = new Date();
@@ -188,6 +225,10 @@ async function DayPickerView({
     dayMap.set(key, cur);
   }
 
+  // Days off (upcoming list for the card; also marks days in the list below)
+  const upcomingOff = await getUpcomingTimeOff(barber.id);
+  const offByDate = new Map(upcomingOff.map((o) => [o.date, o]));
+
   // Build 14 days
   const days = [];
   for (let i = 0; i < DAYS_AHEAD; i++) {
@@ -197,6 +238,7 @@ async function DayPickerView({
     const dow = d.getDay();
     const sched = weeklySchedule.find((s) => s.dayOfWeek === dow);
     const isClosed = !sched || !sched.open || !sched.close;
+    const off = offByDate.get(key) ?? null;
     const counts = dayMap.get(key) ?? { confirmed: 0, completed: 0 };
     days.push({
       dateStr: key,
@@ -209,6 +251,7 @@ async function DayPickerView({
       schedule: sched && sched.open && sched.close ? sched : null,
       bookings: counts.confirmed + counts.completed,
       isToday: i === 0,
+      off: isClosed ? null : off,
     });
   }
 
@@ -233,6 +276,14 @@ async function DayPickerView({
         <p className="font-sans text-sm text-white/70 mt-2 max-w-xl">
           Next 14 days — tap a day to see your hours and add bookings.
         </p>
+      </div>
+
+      <div className="mb-8">
+        <TimeOffCard
+          upcoming={upcomingOff}
+          todayStr={formatLocalDate(today)}
+          t={t}
+        />
       </div>
 
       <ul className="space-y-2">
@@ -285,14 +336,28 @@ async function DayPickerView({
                         TODAY
                       </span>
                     )}
+                    {d.off && (
+                      <span className="ml-2 text-[10px] tracking-[0.25em] font-sans text-black bg-gold-200 px-1.5 py-0.5 rounded-sm align-middle">
+                        {d.off.allDay ? t.dayOffTag : t.partOffTag}
+                      </span>
+                    )}
                   </p>
                   <p className="font-sans text-xs text-white/55">
-                    {d.schedule
-                      ? `${fmt12h(d.schedule.open!)} – ${fmt12h(d.schedule.close!)}`
+                    {d.off?.allDay
+                      ? t.allDay
+                      : d.schedule
+                        ? `${fmt12h(d.schedule.open!)} – ${fmt12h(d.schedule.close!)}`
+                        : ""}
+                    {d.off && !d.off.allDay && d.off.start && d.off.end
+                      ? ` · ${t.offFrom
+                          .replace("{from}", fmt12h(d.off.start))
+                          .replace("{to}", fmt12h(d.off.end))}`
                       : ""}
                     {d.bookings > 0
                       ? ` · ${d.bookings} booked`
-                      : " · open"}
+                      : d.off?.allDay
+                        ? ""
+                        : " · open"}
                   </p>
                 </div>
                 <span className="inline-flex items-center px-3 py-1.5 text-[10px] tracking-[0.25em] font-semibold bg-gold-400/15 border border-gold-400/50 text-gold-100 rounded-sm group-hover:bg-gradient-to-b group-hover:from-gold-100 group-hover:to-gold-600 group-hover:text-black group-hover:border-gold-400 transition">

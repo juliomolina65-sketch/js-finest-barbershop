@@ -62,6 +62,25 @@ model Barber {
   pushSubscriptions     PushSubscription[]
   passwordResetTokens   PasswordResetToken[]
   rewardCheckIns        CheckIn[]
+  timeOff               TimeOff[]
+}
+
+/// A single day (or part of a day) a barber is off, without touching their
+/// weekly schedule. date is the shop-local day (America/Chicago), YYYY-MM-DD.
+/// allDay = true blocks the whole day; otherwise only start-end ("HH:MM") is off.
+model TimeOff {
+  id        String   @id @default(cuid())
+  barber    Barber   @relation(fields: [barberId], references: [id], onDelete: Cascade)
+  barberId  String
+  date      String
+  allDay    Boolean  @default(true)
+  start     String?
+  end       String?
+  note      String?
+  createdAt DateTime @default(now())
+
+  @@unique([barberId, date])
+  @@index([date])
 }
 
 /// "Forgot password?" links. Only the SHA-256 hash of the emailed token is

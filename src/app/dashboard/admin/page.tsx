@@ -2,7 +2,10 @@ import { redirect } from "next/navigation";
 import Link from "next/link";
 import { getCurrentBarber } from "@/lib/auth";
 import { prisma } from "@/lib/db";
+import { getDict } from "@/lib/i18n";
+import { todayDateStr } from "@/lib/time-off";
 import AdminClient from "./AdminClient";
+import { TimeOffCard } from "../TimeOff";
 
 export const dynamic = "force-dynamic";
 
@@ -21,6 +24,15 @@ export default async function AdminPage() {
       },
     },
   });
+
+  // Every barber's upcoming days off (past days drop off automatically)
+  const todayStr = todayDateStr();
+  const daysOff = await prisma.timeOff.findMany({
+    where: { date: { gte: todayStr } },
+    include: { barber: { select: { name: true } } },
+    orderBy: [{ date: "asc" }, { barberId: "asc" }],
+  });
+  const timeOffT = (await getDict()).dashboard.timeOff;
 
   const pending = barbers.filter((b) => !b.isActive && b.passwordHash);
   const active = barbers.filter((b) => b.isActive);
@@ -67,6 +79,27 @@ export default async function AdminPage() {
         currentOwnerId={current.id}
         canManageAdmins={current.isOwner}
       />
+
+      {/* Days off — who's out on which dates; owner/admin can add or remove */}
+      <div className="mt-10">
+        <TimeOffCard
+          upcoming={daysOff.map((o) => ({
+            id: o.id,
+            date: o.date,
+            allDay: o.allDay,
+            start: o.start,
+            end: o.end,
+            note: o.note,
+            barberName: o.barber.name,
+          }))}
+          todayStr={todayStr}
+          t={timeOffT}
+          barbers={barbers
+            .filter((b) => b.isActive && b.takesAppointments)
+            .map((b) => ({ id: b.id, name: b.name }))}
+          showIntro={false}
+        />
+      </div>
 
       <div className="mt-10">
         <Link
