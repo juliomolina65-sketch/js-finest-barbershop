@@ -65,6 +65,7 @@ export default async function ProfileSettingsPage() {
           name: barber.name,
           role: barber.role,
           phone: barber.phone ?? "",
+          email: barber.email,
           yearsExperience: barber.yearsExperience,
           bio: barber.bio,
           specialties,

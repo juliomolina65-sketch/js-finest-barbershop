@@ -54,6 +54,9 @@ model Barber {
   /// only administrates keeps a fully working account (login, dashboard,
   /// admin) while being hidden from the team page and the booking flow.
   takesAppointments Boolean @default(true)
+  // Set when the barber saves Edit Profile with their email confirmed; until then the
+  // dashboard asks them to check the email that booking alerts go to.
+  alertEmailConfirmed Boolean @default(false)
   preferredAppointments Appointment[] @relation("PreferredBarber")
   claimedAppointments   Appointment[] @relation("ClaimedBarber")
 }

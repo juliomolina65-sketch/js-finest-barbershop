@@ -26,6 +26,7 @@ type Props = {
     name: string;
     role: string;
     phone: string;
+    email: string;
     yearsExperience: number;
     bio: string;
     specialties: string[];
@@ -363,6 +364,14 @@ function ProfileSection({ initial }: { initial: Props["initial"] }) {
           label="Role / Title"
           defaultValue={initial.role}
           hint='e.g. "Master Barber Associate"'
+          required
+        />
+        <Field
+          name="email"
+          label="Email (booking alerts + login)"
+          defaultValue={initial.email}
+          type="email"
+          hint="Every new booking is emailed here. This is also the email you log in with."
           required
         />
         <Field

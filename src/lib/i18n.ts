@@ -320,6 +320,11 @@ export const messages = {
     },
     dashboard: {
       portalLabel: "· BARBER PORTAL",
+      emailBanner: {
+        heading: "Booking alerts now come to your email",
+        body: "Every time a customer books with you, we email you the name, service and time. We'll send them to {email}. Make sure it's an email you check, then tap Save in Edit Profile.",
+        cta: "CHECK MY EMAIL",
+      },
       phoneBanner: {
         heading: "Add your cell number to get booking texts",
         body: "When a customer books with you, we text you the name, service and time right away. Add your phone in Edit Profile to turn it on.",
@@ -654,6 +659,11 @@ export const messages = {
     },
     dashboard: {
       portalLabel: "· PORTAL DE BARBEROS",
+      emailBanner: {
+        heading: "Las alertas de citas ahora llegan a tu correo",
+        body: "Cada vez que un cliente reserva contigo, te enviamos un correo con el nombre, servicio y hora. Lo enviaremos a {email}. Asegúrate de que sea un correo que revisas y luego toca Guardar en Editar Perfil.",
+        cta: "REVISAR MI CORREO",
+      },
       phoneBanner: {
         heading: "Agrega tu celular para recibir textos de citas",
         body: "Cuando un cliente reserva contigo, te enviamos un texto con el nombre, servicio y hora al instante. Agrega tu teléfono en Editar Perfil para activarlo.",

@@ -28,6 +28,7 @@ export async function updateBarberProfile(
   const role = String(formData.get("role") ?? "").trim();
   const bio = String(formData.get("bio") ?? "").trim();
   const phone = String(formData.get("phone") ?? "").trim();
+  const email = String(formData.get("email") ?? "").trim().toLowerCase();
   const yearsRaw = String(formData.get("yearsExperience") ?? "0");
   const specialtiesRaw = String(formData.get("specialties") ?? "");
   // Cuts & prices arrive as JSON from the editor; parseCutMenu drops anything invalid.
@@ -35,6 +36,15 @@ export async function updateBarberProfile(
 
   if (!name) return { ok: false, error: "Name is required." };
   if (!role) return { ok: false, error: "Role is required." };
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) {
+    return { ok: false, error: "Enter a valid email address (booking alerts go there)." };
+  }
+  if (email !== barber.email.toLowerCase()) {
+    const taken = await prisma.barber.findUnique({ where: { email } });
+    if (taken && taken.id !== barber.id) {
+      return { ok: false, error: "Another barber account already uses that email." };
+    }
+  }
 
   const yearsExperience = Math.max(0, Math.min(99, Number(yearsRaw) || 0));
 
@@ -58,6 +68,9 @@ export async function updateBarberProfile(
       role,
       bio,
       phone: phone || null,
+      email,
+      // Saving the form with the email field filled in counts as confirming it.
+      alertEmailConfirmed: true,
       yearsExperience,
       specialties: JSON.stringify(specialties),
       cutMenu: JSON.stringify(cutMenu),
