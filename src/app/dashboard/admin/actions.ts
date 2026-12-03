@@ -3,6 +3,9 @@
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/db";
 import { getCurrentBarber } from "@/lib/auth";
+import { rm } from "fs/promises";
+import path from "path";
+import { BARBERS_DIR } from "@/lib/storage";
 
 export type AdminActionResult = { ok: true } | { ok: false; error: string };
 
@@ -114,5 +117,37 @@ export async function removeAdmin(barberId: string): Promise<AdminActionResult> 
     data: { isAdmin: false },
   });
   revalidatePath("/dashboard/admin");
+  return { ok: true };
+}
+
+/**
+ * Decline / cancel a pending application. An applicant who never had any
+ * appointments is deleted outright (their login, alerts and uploaded photos
+ * go with them, and the email is free to sign up again). One with appointment
+ * history is kept for the records but loses its login, so it moves out of
+ * "pending" into the deactivated list.
+ */
+export async function declineBarber(barberId: string): Promise<AdminActionResult> {
+  const current = await requireAdmin();
+  if (barberId === current.id) return { ok: false, error: "You can't decline yourself." };
+  const barber = await prisma.barber.findUnique({
+    where: { id: barberId },
+    include: { _count: { select: { preferredAppointments: true, claimedAppointments: true } } },
+  });
+  if (!barber) return { ok: false, error: "Barber not found." };
+  if (barber.isOwner) return { ok: false, error: "The owner can't be declined." };
+  if (barber.isActive) return { ok: false, error: "This barber is already approved. Use Deactivate instead." };
+
+  const history = barber._count.preferredAppointments + barber._count.claimedAppointments;
+  if (history === 0) {
+    await prisma.barber.delete({ where: { id: barberId } });
+    if (barber.slug && /^[a-z0-9-]+$/i.test(barber.slug)) {
+      await rm(path.join(BARBERS_DIR, barber.slug), { recursive: true, force: true }).catch(() => {});
+    }
+  } else {
+    await prisma.barber.update({ where: { id: barberId }, data: { passwordHash: null } });
+  }
+  revalidatePath("/dashboard/admin");
+  revalidatePath("/barbers");
   return { ok: true };
 }

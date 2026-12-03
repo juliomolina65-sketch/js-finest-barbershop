@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useState, useTransition } from "react";
 import {
   approveBarber,
+  declineBarber,
   deactivateBarber,
   reactivateBarber,
   makeAdmin,
@@ -122,6 +123,20 @@ export default function AdminClient({
                   className="inline-flex items-center px-4 py-1.5 text-[10px] tracking-[0.25em] font-semibold bg-gradient-to-b from-green-100 to-green-600 text-black rounded-sm hover:brightness-110 transition disabled:opacity-60"
                 >
                   APPROVE
+                </button>
+              )}
+
+              {b.isPending && !b.isOwner && b.id !== currentOwnerId && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (!window.confirm(`Decline ${b.name}'s application? It will be removed from this list.`)) return;
+                    doAction(() => declineBarber(b.id));
+                  }}
+                  disabled={isPending}
+                  className="inline-flex items-center px-3 py-1.5 text-[10px] tracking-[0.25em] font-semibold border border-pole-red/60 text-pole-red rounded-sm hover:bg-pole-red/10 transition disabled:opacity-60"
+                >
+                  DECLINE ✕
                 </button>
               )}
 
