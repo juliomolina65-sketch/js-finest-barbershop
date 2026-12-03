@@ -1,8 +1,13 @@
 /**
  * Emails to barbers (new bookings).
  *
- * Railway's Hobby plan blocks outbound SMTP (ports 465/587), so the main path is
- * Brevo's HTTPS email API (free tier: 300 emails/day):
+ * Railway's Hobby plan blocks outbound SMTP (ports 465/587), so sending goes over
+ * HTTPS. First choice: Resend (same account as Creator City):
+ *   RESEND_API_KEY    the Resend key (copy it from the Creator City service)
+ *   MAIL_FROM         a sender on a domain verified in Resend, e.g. "Creator City <hello@creatorcity.app>"
+ *                     (only the address part is used; the name shown is EMAIL_FROM_NAME)
+ *   EMAIL_USER        optional: replies from barbers go here
+ * Second choice: Brevo's HTTPS email API (free tier: 300 emails/day):
  *   BREVO_API_KEY     Brevo → SMTP & API → API keys
  *   EMAIL_USER        the sender address (must be a verified sender in Brevo)
  *   EMAIL_FROM_NAME   display name, default "J's Finest Barbershop"
@@ -14,6 +19,10 @@ import nodemailer from "nodemailer";
 
 let transporter: nodemailer.Transporter | null = null;
 
+function resendConfigured(): boolean {
+  return Boolean(process.env.RESEND_API_KEY && process.env.MAIL_FROM);
+}
+
 function brevoConfigured(): boolean {
   return Boolean(process.env.BREVO_API_KEY && process.env.EMAIL_USER);
 }
@@ -23,7 +32,32 @@ function smtpConfigured(): boolean {
 }
 
 export function emailConfigured(): boolean {
-  return brevoConfigured() || smtpConfigured();
+  return resendConfigured() || brevoConfigured() || smtpConfigured();
+}
+
+/** Resend transactional email over HTTPS. */
+async function sendViaResend(to: string, subject: string, text: string, html: string): Promise<boolean> {
+  const raw = process.env.MAIL_FROM || "";
+  const address = (raw.match(/<([^>]+)>/)?.[1] || raw).trim();
+  const name = (process.env.EMAIL_FROM_NAME || "J's Finest Barbershop").replace(/"/g, "");
+  const res = await fetch("https://api.resend.com/emails", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${process.env.RESEND_API_KEY}`, "Content-Type": "application/json" },
+    body: JSON.stringify({
+      from: `${name} <${address}>`,
+      to: [to],
+      subject,
+      text,
+      html,
+      ...(process.env.EMAIL_USER ? { reply_to: process.env.EMAIL_USER } : {}),
+    }),
+    signal: AbortSignal.timeout(10000),
+  });
+  if (!res.ok) {
+    console.error(`[email] Resend ${res.status} sending to ${to}:`, await res.text());
+    return false;
+  }
+  return true;
 }
 
 /** Brevo transactional email over HTTPS. */
@@ -73,6 +107,14 @@ function getTransporter(): nodemailer.Transporter | null {
 
 /** Sends one email. Never throws: a failed email must not break a booking. */
 export async function sendEmail(to: string, subject: string, text: string, html: string): Promise<boolean> {
+  if (resendConfigured()) {
+    try {
+      return await sendViaResend(to, subject, text, html);
+    } catch (err) {
+      console.error(`[email] Resend failed sending to ${to}:`, err);
+      return false;
+    }
+  }
   if (brevoConfigured()) {
     try {
       return await sendViaBrevo(to, subject, text, html);
