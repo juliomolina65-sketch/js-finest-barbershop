@@ -2,33 +2,8 @@ import { prisma } from "./db";
 import { sendSms, toE164 } from "./sms";
 import { sendEmail, bookingEmailHtml } from "./email";
 
-/** Schedule entry stored as JSON on each Barber row. */
-export type ScheduleDay = {
-  /** 0 = Sunday ... 6 = Saturday */
-  dayOfWeek: number;
-  /** "HH:MM" 24-hour, or null when closed */
-  open: string | null;
-  close: string | null;
-};
-
-export type Slot = {
-  /** ISO string for transport across the server/client boundary */
-  startAt: string;
-  endAt: string;
-  /** IDs of barbers whose hours include this slot AND who have no confirmed conflict */
-  availableBarberIds: string[];
-};
-
-/**
- * Returns YYYY-MM-DD for a Date in the LOCAL timezone (not UTC).
- * The booking system works in shop-local time.
- */
-export function formatLocalDate(d: Date): string {
-  const y = d.getFullYear();
-  const m = String(d.getMonth() + 1).padStart(2, "0");
-  const day = String(d.getDate()).padStart(2, "0");
-  return `${y}-${m}-${day}`;
-}
+import { formatLocalDate, type ScheduleDay, type Slot } from "./booking-shared";
+export { formatLocalDate, type ScheduleDay, type Slot };
 
 /**
  * Combine a YYYY-MM-DD date string with an "HH:MM" time string into a Date

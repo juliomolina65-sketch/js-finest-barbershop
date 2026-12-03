@@ -4,7 +4,7 @@ import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState, useTransition } from "react";
 import { fetchSlots, reserveAppointment } from "./actions";
-import { formatLocalDate, type Slot } from "@/lib/booking";
+import { formatLocalDate, type Slot } from "@/lib/booking-shared";
 import type { Dict } from "@/lib/i18n";
 
 type ServiceLite = {
