@@ -18,6 +18,8 @@ export type PushCardText = {
   sendTest: string;
   testSent: string;
   turnOff: string;
+  hide: string;
+  notNow: string;
   iosHeading: string;
   iosSteps: string;
   iosOld: string;
@@ -25,6 +27,27 @@ export type PushCardText = {
   unsupported: string;
   error: string;
 };
+
+// Per-phone "hide this card" memory. "on" = hidden for good once alerts are on;
+// a number = "not now" until that time (then we ask again).
+const HIDE_KEY = "jsf-push-card-hidden";
+const NOT_NOW_MS = 7 * 24 * 60 * 60 * 1000;
+
+function readHidden(): string | null {
+  try {
+    return localStorage.getItem(HIDE_KEY);
+  } catch {
+    return null;
+  }
+}
+
+function writeHidden(v: string) {
+  try {
+    localStorage.setItem(HIDE_KEY, v);
+  } catch {
+    /* storage blocked: the card just stays hidden for this visit */
+  }
+}
 
 type Status = "loading" | "unsupported" | "ios-install" | "ios-old" | "denied" | "off" | "on";
 
@@ -73,10 +96,12 @@ export default function PushCard({ t }: { t: PushCardText }) {
   const [status, setStatus] = useState<Status>("loading");
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<string | null>(null);
+  const [hidden, setHidden] = useState<string | null>(null);
   const keyRef = useRef<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
+    setHidden(readHidden());
     (async () => {
       const ios = isIOS();
       if (ios && !isStandalone()) return setStatus("ios-install");
@@ -176,6 +201,17 @@ export default function PushCard({ t }: { t: PushCardText }) {
   }
 
   if (status === "loading") return null;
+  if (status === "on" && hidden === "on") return null;
+  if (status !== "on" && hidden && hidden !== "on" && Date.now() < Number(hidden)) return null;
+
+  function hide(forGood: boolean) {
+    const v = forGood ? "on" : String(Date.now() + NOT_NOW_MS);
+    writeHidden(v);
+    setHidden(v);
+  }
+
+  const dismissBtn =
+    "font-sans text-xs text-white/50 hover:text-white/80 underline underline-offset-2 transition";
 
   const btn =
     "shrink-0 inline-flex items-center px-4 py-2 text-[10px] tracking-[0.25em] font-semibold bg-gradient-to-b from-gold-100 to-gold-600 text-black rounded-sm hover:brightness-110 transition disabled:opacity-60";
@@ -199,6 +235,9 @@ export default function PushCard({ t }: { t: PushCardText }) {
               className="font-sans text-xs text-white/50 hover:text-white/80 underline underline-offset-2 transition disabled:opacity-60"
             >
               {t.turnOff}
+            </button>
+            <button type="button" onClick={() => hide(true)} className={dismissBtn}>
+              {t.hide} ✕
             </button>
           </div>
         </div>
@@ -231,11 +270,16 @@ export default function PushCard({ t }: { t: PushCardText }) {
           <p className="font-sans text-xs text-white/70 break-words">{body}</p>
           {note && <p className="font-sans text-xs text-red-300 mt-1">{note}</p>}
         </div>
-        {showButton && (
-          <button type="button" onClick={turnOn} disabled={busy} className={btn}>
-            {busy ? t.working : t.turnOn}
+        <div className="flex items-center gap-4 shrink-0">
+          {showButton && (
+            <button type="button" onClick={turnOn} disabled={busy} className={btn}>
+              {busy ? t.working : t.turnOn}
+            </button>
+          )}
+          <button type="button" onClick={() => hide(false)} className={dismissBtn}>
+            {t.notNow}
           </button>
-        )}
+        </div>
       </div>
     </div>
   );

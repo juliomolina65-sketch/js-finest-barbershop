@@ -5,6 +5,7 @@ import { logoutBarber } from "../(auth)/actions";
 import { getDict } from "@/lib/i18n";
 import { toE164 } from "@/lib/sms";
 import PushCard from "./PushCard";
+import { confirmAlertEmail } from "./push-actions";
 
 export const dynamic = "force-dynamic";
 
@@ -102,12 +103,22 @@ export default async function DashboardLayout({
                 {t.emailBanner.body.replace("{email}", barber.email)}
               </p>
             </div>
-            <Link
-              href="/dashboard/profile"
-              className="shrink-0 inline-flex items-center px-4 py-2 text-[10px] tracking-[0.25em] font-semibold bg-gradient-to-b from-gold-100 to-gold-600 text-black rounded-sm hover:brightness-110 transition"
-            >
-              {t.emailBanner.cta}
-            </Link>
+            <div className="flex items-center gap-4 shrink-0">
+              <form action={confirmAlertEmail}>
+                <button
+                  type="submit"
+                  className="inline-flex items-center px-4 py-2 text-[10px] tracking-[0.25em] font-semibold bg-gradient-to-b from-gold-100 to-gold-600 text-black rounded-sm hover:brightness-110 transition"
+                >
+                  {t.emailBanner.confirm}
+                </button>
+              </form>
+              <Link
+                href="/dashboard/profile"
+                className="font-sans text-xs text-white/60 hover:text-white/90 underline underline-offset-2 transition"
+              >
+                {t.emailBanner.cta}
+              </Link>
+            </div>
           </div>
         </div>
       )}

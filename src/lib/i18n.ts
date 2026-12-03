@@ -322,8 +322,9 @@ export const messages = {
       portalLabel: "· BARBER PORTAL",
       emailBanner: {
         heading: "Booking alerts now come to your email",
-        body: "Every time a customer books with you, we email you the name, service and time. We'll send them to {email}. Make sure it's an email you check, then tap Save in Edit Profile.",
-        cta: "CHECK MY EMAIL",
+        body: "Every time a customer books with you, we email you the name, service and time. We'll send them to {email}. Is that an email you check?",
+        confirm: "YES, THAT'S MY EMAIL ✓",
+        cta: "Change email",
       },
       phoneBanner: {
         heading: "Add your cell number to get booking texts",
@@ -339,6 +340,8 @@ export const messages = {
         sendTest: "SEND TEST",
         testSent: "Test sent. It should pop up in a few seconds.",
         turnOff: "Turn off",
+        hide: "Hide",
+        notNow: "Not now",
         iosHeading: "🔔 Get booking alerts on your iPhone",
         iosSteps: "iPhone only allows alerts from apps on your home screen. Tap the Share button (square with the arrow) → Add to Home Screen → open J's Finest from your home screen → sign in → tap Turn on notifications.",
         iosOld: "Needs iOS 16.4 or newer. Check Settings → General → Software Update.",
@@ -677,8 +680,9 @@ export const messages = {
       portalLabel: "· PORTAL DE BARBEROS",
       emailBanner: {
         heading: "Las alertas de citas ahora llegan a tu correo",
-        body: "Cada vez que un cliente reserva contigo, te enviamos un correo con el nombre, servicio y hora. Lo enviaremos a {email}. Asegúrate de que sea un correo que revisas y luego toca Guardar en Editar Perfil.",
-        cta: "REVISAR MI CORREO",
+        body: "Cada vez que un cliente reserva contigo, te enviamos un correo con el nombre, servicio y hora. Lo enviaremos a {email}. ¿Es un correo que revisas?",
+        confirm: "SÍ, ES MI CORREO ✓",
+        cta: "Cambiar correo",
       },
       phoneBanner: {
         heading: "Agrega tu celular para recibir textos de citas",
@@ -694,6 +698,8 @@ export const messages = {
         sendTest: "ENVIAR PRUEBA",
         testSent: "Prueba enviada. Debería aparecer en unos segundos.",
         turnOff: "Desactivar",
+        hide: "Ocultar",
+        notNow: "Ahora no",
         iosHeading: "🔔 Recibe alertas de citas en tu iPhone",
         iosSteps: "El iPhone solo permite alertas de apps en tu pantalla de inicio. Toca el botón Compartir (cuadro con flecha) → Agregar a inicio → abre J's Finest desde tu pantalla de inicio → inicia sesión → toca Activar notificaciones.",
         iosOld: "Necesita iOS 16.4 o más reciente. Revisa Ajustes → General → Actualización de software.",

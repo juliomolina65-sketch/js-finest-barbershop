@@ -1,6 +1,7 @@
 "use server";
 
 import { headers } from "next/headers";
+import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/db";
 import { getCurrentBarber } from "@/lib/auth";
 import { getVapidPublicKey, sendPushToBarbers } from "@/lib/push";
@@ -62,4 +63,12 @@ export async function sendTestPush(): Promise<PushActionResult> {
     url: "/dashboard",
   });
   return { ok: true };
+}
+
+/** "Yes, that's my email": hides the email banner for good (form action). */
+export async function confirmAlertEmail(): Promise<void> {
+  const barber = await getCurrentBarber();
+  if (!barber) return;
+  await prisma.barber.update({ where: { id: barber.id }, data: { alertEmailConfirmed: true } });
+  revalidatePath("/dashboard", "layout");
 }
