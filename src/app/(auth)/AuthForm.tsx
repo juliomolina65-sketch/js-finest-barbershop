@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useState, useTransition } from "react";
 import type { Dict } from "@/lib/i18n";
 
@@ -58,6 +59,16 @@ export default function AuthForm({ mode, action, t }: Props) {
         autoComplete={mode === "login" ? "current-password" : "new-password"}
         hint={mode === "signup" ? t.labels.passwordHint : undefined}
       />
+      {mode === "login" && (
+        <p className="-mt-2 text-right">
+          <Link
+            href="/forgot-password"
+            className="font-sans text-xs text-gold-200 hover:text-gold-100 underline underline-offset-4"
+          >
+            {t.forgotPasswordLink}
+          </Link>
+        </p>
+      )}
       {mode === "signup" && (
         <Field
           name="confirm"

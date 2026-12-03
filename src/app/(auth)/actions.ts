@@ -1,7 +1,14 @@
 "use server";
 
 import { redirect } from "next/navigation";
+import { after } from "next/server";
 import { prisma } from "@/lib/db";
+import { getDict } from "@/lib/i18n";
+import {
+  checkResetToken,
+  redeemResetToken,
+  sendPasswordResetEmail,
+} from "@/lib/passwordReset";
 import {
   createSession,
   destroySession,
@@ -157,4 +164,55 @@ export async function loginBarber(formData: FormData): Promise<AuthResult> {
 export async function logoutBarber(): Promise<void> {
   await destroySession();
   redirect("/login");
+}
+
+/**
+ * "Forgot password?" step 1. Always answers the same way whether or not the
+ * email belongs to a barber (no account enumeration). The lookup, token and
+ * email all run after the response is sent, so timing doesn't leak it either.
+ */
+export async function requestPasswordReset(formData: FormData): Promise<AuthResult> {
+  const t = (await getDict()).auth.forgot;
+  const email = String(formData.get("email") ?? "")
+    .trim()
+    .toLowerCase();
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email) || email.length > 254) {
+    return { ok: false, error: t.invalidEmail };
+  }
+  after(async () => {
+    try {
+      await sendPasswordResetEmail(email);
+    } catch (err) {
+      console.error("[password-reset] failed:", err);
+    }
+  });
+  return { ok: true };
+}
+
+/** "Forgot password?" step 2: set the new password from the emailed link, then sign in. */
+export async function resetPassword(formData: FormData): Promise<AuthResult> {
+  const t = (await getDict()).auth.reset;
+  const token = String(formData.get("token") ?? "");
+  const password = String(formData.get("password") ?? "");
+  const confirm = String(formData.get("confirm") ?? "");
+
+  if (password.length < 8) {
+    return { ok: false, error: t.tooShort };
+  }
+  if (password !== confirm) {
+    return { ok: false, error: t.mismatch };
+  }
+
+  const status = await checkResetToken(token);
+  if (!status.ok) {
+    return { ok: false, error: t.invalidLink };
+  }
+  const hash = await hashPassword(password);
+  const done = await redeemResetToken(status.tokenId, status.barberId, hash);
+  if (!done) {
+    return { ok: false, error: t.invalidLink };
+  }
+
+  await createSession(status.barberId);
+  redirect("/dashboard");
 }

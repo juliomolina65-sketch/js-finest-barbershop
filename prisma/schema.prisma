@@ -60,6 +60,21 @@ model Barber {
   preferredAppointments Appointment[] @relation("PreferredBarber")
   claimedAppointments   Appointment[] @relation("ClaimedBarber")
   pushSubscriptions     PushSubscription[]
+  passwordResetTokens   PasswordResetToken[]
+}
+
+/// "Forgot password?" links. Only the SHA-256 hash of the emailed token is
+/// stored. Valid for 1 hour, single use (usedAt is set when it's redeemed).
+model PasswordResetToken {
+  id        String    @id @default(cuid())
+  barber    Barber    @relation(fields: [barberId], references: [id], onDelete: Cascade)
+  barberId  String
+  tokenHash String    @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([barberId])
 }
 
 /// One browser/phone that agreed to get web-push booking alerts for a barber.
