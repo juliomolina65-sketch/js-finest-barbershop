@@ -4,6 +4,7 @@ import { getCurrentBarber } from "@/lib/auth";
 import { logoutBarber } from "../(auth)/actions";
 import { getDict } from "@/lib/i18n";
 import { toE164 } from "@/lib/sms";
+import PushCard from "./PushCard";
 
 export const dynamic = "force-dynamic";
 
@@ -128,6 +129,9 @@ export default async function DashboardLayout({
           </div>
         </div>
       )}
+
+      {/* Free lock-screen booking alerts (web push) for barbers who take appointments. */}
+      {barber.takesAppointments && <PushCard t={t.pushCard} />}
 
       {children}
 

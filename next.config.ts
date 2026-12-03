@@ -3,7 +3,21 @@ import type { NextConfig } from "next";
 const nextConfig: NextConfig = {
   // Prisma's native bindings can't be bundled — mark them external so
   // Turbopack/Next.js leaves them as a runtime require.
-  serverExternalPackages: ["@prisma/client", ".prisma/client", "prisma"],
+  serverExternalPackages: ["@prisma/client", ".prisma/client", "prisma", "web-push"],
+
+  // The push service worker must never be served stale, or a fix to it could
+  // take days to reach barbers' phones.
+  async headers() {
+    return [
+      {
+        source: "/sw.js",
+        headers: [
+          { key: "Cache-Control", value: "no-cache, no-store, must-revalidate" },
+          { key: "Content-Type", value: "application/javascript; charset=utf-8" },
+        ],
+      },
+    ];
+  },
 
   images: {
     // Next 16 restricts images.qualities to [75] by default and silently

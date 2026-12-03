@@ -1,6 +1,7 @@
 import { prisma } from "./db";
 import { sendSms, toE164 } from "./sms";
 import { sendEmail, bookingEmailHtml } from "./email";
+import { sendPushToBarbers } from "./push";
 
 import { formatLocalDate, type ScheduleDay, type Slot } from "./booking-shared";
 export { formatLocalDate, type ScheduleDay, type Slot };
@@ -441,7 +442,7 @@ export async function createReservation(params: {
 const SITE_URL = (process.env.SITE_URL || "https://www.js-finestbarbershop.com").replace(/\/$/, "");
 
 /**
- * Texts and emails the barber(s) about a new booking: the chosen barber for a direct
+ * Texts, emails and push-notifies the barber(s) about a new booking: the chosen barber for a direct
  * booking, or every barber free at that time for "Anyone Available" (first one
  * to claim it in the dashboard gets it). No phone = no text; email goes to their login email.
  */
@@ -456,7 +457,7 @@ async function notifyBarbersOfBooking(b: {
   if (b.barberIds.length === 0) return;
   const barbers = await prisma.barber.findMany({
     where: { id: { in: b.barberIds }, isActive: true },
-    select: { phone: true, email: true, name: true },
+    select: { id: true, phone: true, email: true, name: true },
   });
   const when = b.start.toLocaleString("en-US", {
     timeZone: "America/Chicago",
@@ -496,8 +497,14 @@ async function notifyBarbersOfBooking(b: {
   );
   const emails = [...new Set(barbers.map((x) => (x.email || "").trim().toLowerCase()).filter((e) => e.includes("@")))];
 
+  // Lock-screen alert on every phone/computer these barbers turned notifications on for.
+  const push = b.isDirectBooking
+    ? { title: "New booking 💈", body: `${b.customerName} · ${b.serviceName} · ${when}` }
+    : { title: "Open appointment to claim 💈", body: `${b.customerName} · ${b.serviceName} · ${when} · First to claim it gets it` };
+
   await Promise.all([
     ...numbers.map((to) => sendSms(to, body)),
     ...emails.map((to) => sendEmail(to, subject, text, html)),
+    sendPushToBarbers(barbers.map((x) => x.id), { ...push, url: "/dashboard" }),
   ]);
 }

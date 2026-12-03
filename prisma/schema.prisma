@@ -59,6 +59,30 @@ model Barber {
   alertEmailConfirmed Boolean @default(false)
   preferredAppointments Appointment[] @relation("PreferredBarber")
   claimedAppointments   Appointment[] @relation("ClaimedBarber")
+  pushSubscriptions     PushSubscription[]
+}
+
+/// One browser/phone that agreed to get web-push booking alerts for a barber.
+/// A barber can have several (phone + laptop). Upserted by endpoint.
+model PushSubscription {
+  id         String    @id @default(cuid())
+  barber     Barber    @relation(fields: [barberId], references: [id], onDelete: Cascade)
+  barberId   String
+  endpoint   String    @unique
+  p256dh     String
+  auth       String
+  userAgent  String?
+  createdAt  DateTime  @default(now())
+  lastUsedAt DateTime?
+
+  @@index([barberId])
+}
+
+/// Small key/value store for server-generated settings (e.g. the VAPID key
+/// pair for web push, created automatically on first use).
+model AppSetting {
+  key   String @id
+  value String
 }
 
 model Customer {
