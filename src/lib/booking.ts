@@ -1,5 +1,6 @@
 import { prisma } from "./db";
 import { sendSms, toE164 } from "./sms";
+import { sendEmail, bookingEmailHtml } from "./email";
 
 /** Schedule entry stored as JSON on each Barber row. */
 export type ScheduleDay = {
@@ -465,9 +466,9 @@ export async function createReservation(params: {
 const SITE_URL = (process.env.SITE_URL || "https://www.js-finestbarbershop.com").replace(/\/$/, "");
 
 /**
- * Texts the barber(s) about a new booking: the chosen barber for a direct
+ * Texts and emails the barber(s) about a new booking: the chosen barber for a direct
  * booking, or every barber free at that time for "Anyone Available" (first one
- * to claim it in the dashboard gets it). Barbers without a phone are skipped.
+ * to claim it in the dashboard gets it). No phone = no text; email goes to their login email.
  */
 async function notifyBarbersOfBooking(b: {
   barberIds: string[];
@@ -480,7 +481,7 @@ async function notifyBarbersOfBooking(b: {
   if (b.barberIds.length === 0) return;
   const barbers = await prisma.barber.findMany({
     where: { id: { in: b.barberIds }, isActive: true },
-    select: { phone: true },
+    select: { phone: true, email: true, name: true },
   });
   const when = b.start.toLocaleString("en-US", {
     timeZone: "America/Chicago",
@@ -494,5 +495,34 @@ async function notifyBarbersOfBooking(b: {
     ? `J's Finest: New booking for you! ${b.customerName}, ${b.serviceName}, ${when}. Customer phone: ${b.customerPhone}. ${SITE_URL}/dashboard Reply STOP to opt out.`
     : `J's Finest: New open appointment, ${b.serviceName}, ${when} (${b.customerName}). First barber to claim it gets it: ${SITE_URL}/dashboard Reply STOP to opt out.`;
   const numbers = [...new Set(barbers.map((x) => toE164(x.phone)).filter((n): n is string => Boolean(n)))];
-  await Promise.all(numbers.map((to) => sendSms(to, body)));
+
+  // Email every barber too (works even while texting isn't set up).
+  const subject = b.isDirectBooking
+    ? `New booking: ${b.customerName}, ${when}`
+    : `Open appointment to claim: ${b.serviceName}, ${when}`;
+  const text = b.isDirectBooking
+    ? `New booking for you!\n\nCustomer: ${b.customerName}\nPhone: ${b.customerPhone}\nService: ${b.serviceName}\nWhen: ${when}\n\nSee it in your dashboard: ${SITE_URL}/dashboard`
+    : `New open appointment. First barber to claim it gets it.\n\nCustomer: ${b.customerName}\nService: ${b.serviceName}\nWhen: ${when}\n\nClaim it in your dashboard: ${SITE_URL}/dashboard`;
+  const html = bookingEmailHtml(
+    b.isDirectBooking
+      ? {
+          heading: "New booking for you!",
+          rows: [["Customer", b.customerName], ["Phone", b.customerPhone], ["Service", b.serviceName], ["When", when]],
+          buttonText: "Open my dashboard",
+          buttonUrl: `${SITE_URL}/dashboard`,
+        }
+      : {
+          heading: "New open appointment",
+          rows: [["Customer", b.customerName], ["Service", b.serviceName], ["When", when]],
+          note: "First barber to claim it gets it.",
+          buttonText: "Claim it now",
+          buttonUrl: `${SITE_URL}/dashboard`,
+        }
+  );
+  const emails = [...new Set(barbers.map((x) => (x.email || "").trim().toLowerCase()).filter((e) => e.includes("@")))];
+
+  await Promise.all([
+    ...numbers.map((to) => sendSms(to, body)),
+    ...emails.map((to) => sendEmail(to, subject, text, html)),
+  ]);
 }
