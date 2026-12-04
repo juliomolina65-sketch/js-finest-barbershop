@@ -6,6 +6,7 @@ import { getCurrentBarber } from "@/lib/auth";
 import { formatLocalDate, type ScheduleDay } from "@/lib/booking";
 import { fitsInWindows, workingWindows } from "@/lib/booking-shared";
 import { getTimeOffFor } from "@/lib/time-off";
+import { sendBarberAssignedEmail } from "@/lib/appointment-emails";
 
 export type DashboardActionResult =
   | { ok: true }
@@ -88,6 +89,9 @@ export async function claimAppointment(
     where: { id: appointmentId },
     data: { status: "CONFIRMED", claimedById: barber.id },
   });
+
+  // "Anyone available" booking: tell the customer who their barber is.
+  if (!appt.preferredBarberId) await sendBarberAssignedEmail(appointmentId);
 
   revalidatePath("/dashboard");
   revalidatePath("/dashboard/calendar");

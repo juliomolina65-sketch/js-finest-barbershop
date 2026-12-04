@@ -1,5 +1,7 @@
 "use server";
 
+import { cookies } from "next/headers";
+import { getLocale } from "@/lib/i18n";
 import {
   createReservation,
   getAvailableSlots,
@@ -21,5 +23,11 @@ export async function reserveAppointment(params: {
   customer: { name: string; email: string; phone: string };
   notes?: string;
 }): Promise<ReservationResult> {
-  return createReservation(params);
+  // Language + invite code come from the visitor's cookies, not the client.
+  const [locale, jar] = await Promise.all([getLocale(), cookies()]);
+  return createReservation({
+    ...params,
+    locale,
+    refCode: jar.get("jsf_ref")?.value ?? null,
+  });
 }

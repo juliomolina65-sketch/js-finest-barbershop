@@ -156,6 +156,9 @@ model Appointment {
   tipCents           Int?
   /// Single-use token that lets the customer cancel via their confirmation email.
   cancelToken        String   @unique @default(cuid())
+  /// Site language when the customer booked ("en" | "es"), so later emails
+  /// (barber assigned, cancellations) go out in the same language.
+  locale             String   @default("en")
   createdAt          DateTime @default(now())
   updatedAt          DateTime @updatedAt
 

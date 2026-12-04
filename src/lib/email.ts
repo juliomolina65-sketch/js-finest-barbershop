@@ -147,13 +147,17 @@ export async function sendEmail(to: string, subject: string, text: string, html:
 const esc = (s: string) =>
   s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
-/** Simple branded HTML email: black + gold, one button. */
+/**
+ * Simple branded HTML email: black + gold, one button. Optional `links` are
+ * shown as plain text links under the button (e.g. "Cancel appointment").
+ */
 export function bookingEmailHtml(opts: {
   heading: string;
   rows: [string, string][];
   note?: string;
   buttonText: string;
   buttonUrl: string;
+  links?: { text: string; url: string }[];
 }): string {
   const rows = opts.rows
     .map(
@@ -171,6 +175,12 @@ export function bookingEmailHtml(opts: {
 <tr><td><table role="presentation" cellpadding="0" cellspacing="0">${rows}</table></td></tr>
 ${opts.note ? `<tr><td style="color:#d1d5db;font-size:14px;padding:16px 0 0">${esc(opts.note)}</td></tr>` : ""}
 <tr><td style="padding:24px 0 4px"><a href="${esc(opts.buttonUrl)}" style="display:inline-block;background:#d4af37;color:#000000;text-decoration:none;font-weight:700;padding:12px 22px;border-radius:8px">${esc(opts.buttonText)}</a></td></tr>
+${(opts.links ?? [])
+  .map(
+    (l) =>
+      `<tr><td style="padding:12px 0 0"><a href="${esc(l.url)}" style="color:#d4af37;font-size:14px;text-decoration:underline">${esc(l.text)}</a></td></tr>`
+  )
+  .join("")}
 </table>
 <div style="color:#6b7280;font-size:12px;padding:14px">4329 Gus Thomasson Rd, Mesquite, TX 75150</div>
 </td></tr></table></body></html>`;

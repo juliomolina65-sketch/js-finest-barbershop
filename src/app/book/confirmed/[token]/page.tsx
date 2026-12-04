@@ -5,6 +5,7 @@ import { prisma } from "@/lib/db";
 import { getDict, getLocale } from "@/lib/i18n";
 import { getRewardsDict } from "@/lib/i18n-rewards";
 import { cardUrl, emailCardLink, getOrCreateCardForCustomer } from "@/lib/rewards";
+import { cancelState } from "@/lib/appointment-emails";
 
 export const dynamic = "force-dynamic";
 
@@ -52,7 +53,10 @@ export default async function ConfirmedPage({
       ? t.status.pending
       : appt.status === "CONFIRMED"
       ? t.status.confirmed
+      : appt.status === "CANCELLED"
+      ? t.status.cancelled
       : appt.status;
+  const canCancel = cancelState(appt) === "active";
 
   return (
     <main className="relative">
@@ -139,6 +143,15 @@ export default async function ConfirmedPage({
                 <p className="font-sans text-sm text-white/75 mt-2">{rt.existing}</p>
               )}
             </div>
+          )}
+
+          {canCancel && (
+            <Link
+              href={`/cancel/${appt.cancelToken}`}
+              className="mt-8 inline-flex items-center justify-center w-full sm:w-auto px-6 py-3 text-xs tracking-[0.3em] font-semibold border border-red-400/60 text-red-200 rounded-sm hover:bg-red-500/10 hover:border-red-300 transition"
+            >
+              {t.cancelAppointment}
+            </Link>
           )}
 
           <div className="mt-10 flex flex-col sm:flex-row gap-3 justify-center">

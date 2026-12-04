@@ -2,6 +2,7 @@ import { prisma } from "./db";
 import { sendSms, toE164 } from "./sms";
 import { sendEmail, bookingEmailHtml } from "./email";
 import { sendPushToBarbers } from "./push";
+import { sendBookingConfirmationEmail } from "./appointment-emails";
 
 import {
   formatLocalDate,
@@ -389,6 +390,10 @@ export async function createReservation(params: {
   preferredBarberId: string | null;
   customer: { name: string; email: string; phone: string };
   notes?: string;
+  /** Site language the customer booked in; their emails use it. */
+  locale?: "en" | "es";
+  /** Invite code remembered from /book?ref= (applied to a new rewards card). */
+  refCode?: string | null;
 }): Promise<ReservationResult> {
   const { serviceId, startAt, preferredBarberId, customer, notes } = params;
 
@@ -459,17 +464,23 @@ export async function createReservation(params: {
       endAt: end,
       status: isDirectBooking ? "CONFIRMED" : "PENDING",
       notes: notes?.trim() || null,
+      locale: params.locale === "es" ? "es" : "en",
     },
   });
 
-  await notifyBarbersOfBooking({
-    barberIds: isDirectBooking ? [preferredBarberId!] : matching.availableBarberIds,
-    isDirectBooking,
-    customerName: customer.name.trim(),
-    customerPhone: customer.phone.trim(),
-    serviceName: service.name,
-    start,
-  });
+  // Barber alerts + the customer's confirmation email, side by side. Neither
+  // can fail the booking (both helpers swallow their own errors).
+  await Promise.all([
+    notifyBarbersOfBooking({
+      barberIds: isDirectBooking ? [preferredBarberId!] : matching.availableBarberIds,
+      isDirectBooking,
+      customerName: customer.name.trim(),
+      customerPhone: customer.phone.trim(),
+      serviceName: service.name,
+      start,
+    }).catch((err) => console.error("[booking] barber notify failed:", (err as Error)?.message ?? err)),
+    sendBookingConfirmationEmail(appt.id, { refCode: params.refCode }),
+  ]);
 
   return { ok: true, token: appt.cancelToken, appointmentId: appt.id };
 }
